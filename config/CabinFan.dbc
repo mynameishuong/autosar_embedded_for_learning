@@ -1,0 +1,19 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: CabinPanel CabinFanEcu
+
+BO_ 801 CabinFanCommand: 2 CabinPanel
+ SG_ CabinTemperature : 0|8@1+ (1,-40) [-40|125] "degC" CabinFanEcu
+ SG_ FanEnable : 8|1@1+ (1,0) [0|1] "" CabinFanEcu
+
+BO_ 802 CabinFanStatus: 2 CabinFanEcu
+ SG_ FanDutyCycle : 0|8@1+ (1,0) [0|100] "%" CabinPanel
+ SG_ FanState : 8|8@1+ (1,0) [0|2] "" CabinPanel
+
+CM_ BO_ 801 "Bits 9-15 are reserved and must be zero.";
+VAL_ 801 FanEnable 0 "OFF" 1 "ON" ;
+VAL_ 802 FanState 0 "WAITING" 1 "OK" 2 "TIMEOUT" ;

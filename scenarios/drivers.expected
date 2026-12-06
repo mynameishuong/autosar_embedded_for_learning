@@ -1,0 +1,8 @@
+BOOT two radio endpoints, CNG session, flash image
+RX rejected invalid authentication tag
+RX authenticated 30 C enable=1
+CAN 321 4601 -> 322 1901
+FLASH write and readback verified
+RESTART recovered duty=25 status=1
+PWM configured duty=25 period=1000 us
+TX decrypted duty=25 status=1

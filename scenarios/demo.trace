@@ -1,0 +1,16 @@
+# Time (ms) action [CAN ID and payload in hex]. The trace starts at ECU boot.
+0 tick
+20 rx 321 4601  # 30 C, enabled
+100 tick
+110 rx 7E0 0322F200
+125 rx 321 4603  # Reserved bit is set, frame gets rejected
+200 tick
+300 tick
+320 rx 7E0 0322F201  # 300 ms since the last valid command
+400 tick
+450 rx 321 5501  # 45 C, enabled
+460 rx 7E0 0322F201
+500 tick
+510 rx 7E0 0322F2FF  # Unsupported DID
+520 rx 321 5500  # 45 C, disabled
+600 tick

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Theo dõi từng bước mô phỏng C đang chạy và xem trạng thái Cabin Fan ECU.">
+  <title>AUTOSAR Lab · Cabin Fan ECU</title>
+  <link rel="stylesheet" href="/lab.css">
+  <script src="/lab.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>AUTOSAR Lab</span>
+        <span class="revision">Classic R22-11</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="local" id="local-address">HTTP local</span>
+        <button class="button primary" id="open-tests">Chạy bộ test</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="intro">
+      <h1>Cabin Fan ECU</h1>
+      <p>Chạy mô phỏng C theo từng bước và theo dõi tín hiệu, duty PWM và phản hồi ECU.</p>
+    </div>
+
+    <section class="scenario-bar" aria-label="Chọn kịch bản">
+      <div class="scenario-switch">
+        <button class="scenario current" id="can-mode" aria-pressed="true">CAN / UDS</button>
+        <button class="scenario" id="driver-mode" aria-pressed="false">Vòng driver</button>
+        <button class="scenario" id="boot-mode" aria-pressed="false">Bootloader / OSEK</button>
+      </div>
+      <form id="driver-form" hidden>
+        <label>Nhiệt độ <input id="temperature" type="number" min="-40" max="125" step="1" value="30" required><span>°C</span></label>
+        <label class="check-label"><input id="fan-enable" type="checkbox" checked> Bật quạt</label>
+        <button class="button" type="submit">Chạy lại</button>
+      </form>
+      <form id="boot-form" hidden>
+        <label>Kịch bản boot
+          <select id="boot-scenario">
+            <option value="trial">Thử image mới tại B</option>
+            <option value="fallback">Image B lỗi, dùng A</option>
+            <option value="rollback">Hai lần watchdog reset, về A</option>
+            <option value="maintenance">Yêu cầu bảo trì</option>
+            <option value="recovery">Cả hai image lỗi</option>
+          </select>
+        </label>
+        <button class="button primary" type="submit">Bấm nguồn</button>
+        <a class="memory-link" href="#boot-panel">Bản đồ nhớ và task</a>
+      </form>
+      <div class="scenario-meta">
+        <span class="run-state" id="run-state" role="status">Đang kết nối</span>
+        <span class="scenario-source" id="scenario-source">demo.trace</span>
+      </div>
+    </section>
+
+    <p id="notice" role="status" class="notice">Đang mở phiên mô phỏng…</p>
+
+    <div class="workspace" id="workspace" hidden>
+      <aside class="timeline" aria-label="Dòng thời gian">
+        <div class="panel-title">
+          <h2>Dòng thời gian</h2>
+          <span id="event-count" class="count"></span>
+        </div>
+        <ol id="events" class="events"></ol>
+      </aside>
+
+      <section class="inspector" aria-label="Giám sát mô phỏng">
+        <div class="transport" aria-label="Điều khiển mô phỏng">
+          <div class="transport-buttons">
+            <button class="button primary" id="play">Chạy tự động</button>
+            <button class="button" id="next">Chạy một bước</button>
+            <button class="button" id="previous">Lùi</button>
+            <button class="button" id="reset">Chạy lại</button>
+          </div>
+          <label class="speed">Tốc độ
+            <select id="speed" aria-label="Tốc độ mô phỏng">
+              <option value="2400">0.5×</option>
+              <option value="1200" selected>1×</option>
+              <option value="600">2×</option>
+            </select>
+          </label>
+          <span class="step-count" id="step-count"></span>
+        </div>
+
+        <div class="event-card">
+          <div class="event-heading">
+            <span class="event-marker" id="event-marker"></span>
+            <span class="badge" id="event-badge"></span>
+          </div>
+          <h2 id="event-title"></h2>
+          <p id="event-detail"></p>
+          <div class="flow" id="event-flow" aria-label="Đường đi qua các module"></div>
+          <div class="flow-caption" id="flow-caption" aria-live="off"></div>
+          <div class="flow-caption" id="boot-execution" hidden></div>
+        </div>
+
+        <div class="view-tabs" aria-label="Thông tin bước mô phỏng">
+          <button class="scenario current" id="overview-tab" aria-pressed="true" aria-controls="overview">Tổng quan</button>
+          <button class="scenario" id="detail-tab" aria-pressed="false" aria-controls="detail">Chi tiết luồng</button>
+        </div>
+
+        <div class="overview" id="overview">
+          <div class="metrics" id="metrics" aria-label="Trạng thái"></div>
+          <section class="graphic" aria-label="Mô phỏng quạt và đồ thị duty">
+            <div class="fan-view">
+              <div class="fan-shell" id="fan-shell" aria-hidden="true">
+                <div class="fan-rotor"><i></i><i></i><i></i></div>
+              </div>
+              <div>
+                <h3>Quạt cabin</h3>
+                <p id="fan-caption">Chờ bước đầu tiên</p>
+              </div>
+            </div>
+            <div class="chart-view">
+              <div class="chart-header"><h3 id="chart-title">Duty theo thời gian</h3><span class="chart-legend">PWM %</span></div>
+              <canvas id="duty-chart" role="img" aria-label="Đồ thị duty PWM"></canvas>
+            </div>
+          </section>
+        </div>
+
+        <section class="detail-view" id="detail" aria-label="Chi tiết luồng thực thi" hidden>
+          <div class="panel-title detail-head">
+            <h2>Mốc xử lý trong C</h2>
+            <div class="detail-controls">
+              <button class="button" id="call-previous">Mốc trước</button>
+              <button class="button" id="call-next">Mốc sau</button>
+              <button class="button" id="call-play">Phát luồng hàm</button>
+            </div>
+          </div>
+          <p class="detail-empty" id="detail-empty">Chạy một bước để xem các hàm C và source tương ứng.</p>
+          <div class="detail-grid" id="detail-grid" hidden>
+            <aside class="call-sidebar" aria-label="Thứ tự mốc xử lý">
+              <div class="source-meta"><span>Thứ tự thực thi</span><span id="call-count" class="mono"></span></div>
+              <ol class="call-list" id="call-list"></ol>
+            </aside>
+            <div class="source-panel">
+              <div class="source-meta">
+                <span id="source-path" class="mono"></span>
+                <button id="source-expand" class="button" aria-pressed="false">Cả tệp</button>
+              </div>
+              <div class="source-explain">
+                <h3 id="call-function" class="mono"></h3>
+                <p id="call-description"></p>
+              </div>
+              <div class="source-viewport" id="source-viewport" tabindex="0" aria-label="Source C và số dòng"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="io" id="io" aria-label="Đầu vào và đầu ra"></div>
+        <section class="boot-panel" id="boot-panel" aria-label="Boot, memory và OSEK OS" hidden>
+          <div class="panel-title"><h2>Memory mapping và handoff</h2><span class="count">Cortex-M · mô hình host</span></div>
+          <div class="boot-content">
+            <dl class="boot-registers" id="boot-registers"></dl>
+            <p class="io-detail" id="boot-policy"></p>
+            <p class="io-detail" id="boot-ram"></p>
+            <div class="boot-scroll">
+              <table class="boot-table">
+                <thead><tr><th>Vùng</th><th>Địa chỉ đầu</th><th>Địa chỉ cuối</th><th>Dung lượng</th></tr></thead>
+                <tbody id="boot-layout"></tbody>
+              </table>
+            </div>
+            <div class="panel-title boot-subhead"><h2>Task OSEK và alarm</h2><span class="count" id="boot-clock"></span></div>
+            <p class="io-detail" id="boot-alarm"></p>
+            <div class="boot-scroll">
+              <table class="boot-table">
+                <thead><tr><th>Task</th><th>Loại</th><th>Ưu tiên</th><th>Trạng thái</th><th>Lượt chạy</th></tr></thead>
+                <tbody id="boot-tasks"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="test-dialog" aria-labelledby="test-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="test-title">Kết quả kiểm thử</h2>
+        <p>Chạy bằng <code>tools/project.py test</code>.</p>
+      </div>
+      <form method="dialog"><button class="button" aria-label="Đóng kết quả">Đóng</button></form>
+    </div>
+    <div class="test-summary">
+      <p class="badge" id="test-status" role="status"></p>
+      <button class="button" id="retry-tests">Chạy lại test</button>
+    </div>
+    <ul id="test-checks" class="test-checks" hidden></ul>
+    <pre class="console" id="test-log" tabindex="0" aria-label="Log kiểm thử"></pre>
+  </dialog>
+</body>
+</html>
